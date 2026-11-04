@@ -1,7 +1,7 @@
 # Cursor Usage
 
 See how much of your Cursor plan you have used this billing period, right in the status bar.
-
+[![CI](https://github.com/Lazzar19/cursor-usage-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/Lazzar19/cursor-usage-plugin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![Cursor Usage status bar](docs/statusbar.png)
