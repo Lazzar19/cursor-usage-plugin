@@ -12,19 +12,25 @@ Cursor ▓░░░░░░░ 16%    Other ░░░░░░░░ 0%
 
 ## Install
 
-The extension is not on the Marketplace and there is no prebuilt release yet, so build the VSIX from source (Node.js 20+):
+The extension is not on the Marketplace. Build the VSIX, then install it in the local Cursor window. Node.js 20 or newer is required only for the build.
 
 ```bash
 git clone https://github.com/Lazzar19/cursor-usage-plugin.git
 cd cursor-usage-plugin
 npm install
 npx @vscode/vsce package --allow-missing-repository
-cursor --install-extension cursor-usage-plugin-0.1.0.vsix
 ```
 
-Then run **Developer: Reload Window**. You can also use **Extensions: Install from VSIX...** from the Command Palette.
+That writes `cursor-usage-plugin-0.1.0.vsix` in the repository root.
 
-> Using WSL or a remote window? Run `cursor --install-extension` from a local terminal, not from WSL. See [docs/Installation.md](docs/Installation.md).
+1. Open Cursor and sign in on this machine.
+2. Open the Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on macOS).
+3. Run **Extensions: Install from VSIX...** and select the `.vsix`.
+4. Run **Developer: Reload Window**.
+
+The meters show up on the right side of the status bar. The first paint can take a moment while the database reader loads. If the status says `Cursor: sign in`, this window cannot see `cursorAuth/accessToken`. Sign in and run **Cursor Usage: Refresh**.
+
+Do not install with the `cursor` command from a WSL terminal. That command targets the remote extension host, and Cursor refuses this package because `extensionKind` is `["ui"]`. A WSL workspace still shows the meters once the VSIX is installed in the Windows Cursor window. Paths, the local CLI, status messages, and troubleshooting are in [docs/Installation.md](docs/Installation.md).
 
 ## Features
 
