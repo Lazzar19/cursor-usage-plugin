@@ -3,7 +3,7 @@ import { readAccessToken, resolveStateDbPath } from "./auth";
 import { describeFailure, pollIntervalMs, presentFailure, presentSpin, presentUsage, type UsageView } from "./status";
 import { fetchCurrentPeriodUsage, UsageAbortedError, type CurrentPeriodUsage } from "./usage";
 
-const VIEW_NAME = "Cursor Usage";
+const VIEW_NAME = "Grok Build Usage";
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel(VIEW_NAME);
@@ -14,8 +14,8 @@ export function activate(context: vscode.ExtensionContext): void {
     item.name = VIEW_NAME;
     item.command = "cursorUsage.refresh";
   }
-  cursorItem.text = "$(pulse) Cursor —";
-  cursorItem.tooltip = "Cursor usage is not loaded yet.";
+  cursorItem.text = "$(pulse) Build —";
+  cursorItem.tooltip = "Grok Build usage is not loaded yet.";
   cursorItem.show();
 
   let lastUsage: CurrentPeriodUsage | undefined;

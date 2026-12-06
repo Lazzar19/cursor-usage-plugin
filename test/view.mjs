@@ -41,13 +41,13 @@ const usage = {
 };
 
 const view = presentUsage(usage, 8, 80, 95);
-assert(view.text === "$(pulse) Cursor ▓░░░░░░░ 16% · Other ░░░░░░░░ 0%", "meter shows Cursor and Other model pools");
-assert(view.pools[0].color === CURSOR_MODELS_COLOR, "Cursor models use the blue meter");
+assert(view.text === "$(pulse) Build ▓░░░░░░░ 16% · Other ░░░░░░░░ 0%", "meter shows Build and Other model pools");
+assert(view.pools[0].color === CURSOR_MODELS_COLOR, "Build models use the blue meter");
 assert(view.pools[1].color === OTHER_MODELS_COLOR, "Other models use the amber meter");
-assert(view.pools[0].text.startsWith("$(pulse) Cursor "), "Cursor meter is its own status item");
+assert(view.pools[0].text.startsWith("$(pulse) Build "), "Build meter is its own status item");
 assert(view.pools[1].text.startsWith("Other "), "Other meter is its own status item");
 assert(view.level === "normal", "16% stays under the default warning threshold");
-assert(view.tooltip.includes("Cursor models 16%"), "hover shows the Cursor model percent");
+assert(view.tooltip.includes("Build models 16%"), "hover shows the Build model percent");
 assert(view.tooltip.includes("Other models 0%"), "hover shows the Other model percent");
 assert(view.tooltip.includes("included API usage"), "hover shows the Other models message");
 assert(view.tooltip.includes("Included $20.00"), "hover shows included dollars");
@@ -63,8 +63,8 @@ const highCursor = presentUsage(
   80,
   95,
 );
-assert(highCursor.level === "critical", "Cursor model usage at 96% is critical");
-assert(highCursor.pools[0].level === "critical", "only the Cursor pool turns critical at 96%");
+assert(highCursor.level === "critical", "Build model usage at 96% is critical");
+assert(highCursor.pools[0].level === "critical", "only the Build pool turns critical at 96%");
 assert(highCursor.pools[1].level === "normal", "Other stays normal at 10%");
 
 assert(meterLevel(50, 80, 95) === "normal", "50% stays normal at the default thresholds");
@@ -72,9 +72,9 @@ assert(meterLevel(50, 40, 95) === "warning", "lowering the warning threshold bel
 assert(meterLevel(50, 40, 45) === "critical", "lowering the critical threshold below 50% turns critical");
 
 const missing = presentFailure(new StateDbNotFoundError("/tmp/missing-state.vscdb"), view);
-assert(missing.text === "Cursor: sign in", "a missing database replaces the meter with sign in");
+assert(missing.text === "Grok Build: sign in", "a missing database replaces the meter with sign in");
 assert(missing.level === "normal", "sign in clears the warning background");
-assert(missing.output.startsWith("Cursor: sign in\n"), "sign in output starts with the short status");
+assert(missing.output.startsWith("Grok Build: sign in\n"), "sign in output starts with the short status");
 assert(missing.output.includes("/tmp/missing-state.vscdb"), "sign in output includes the database path");
 assert(!missing.output.includes("100%"), "sign in output drops the previous meter");
 assertNoSecret(missing.output, "sign in output hides the session");
@@ -96,11 +96,22 @@ const halfway = presentUsage(
   80,
   95,
 );
-const unavailable = presentFailure(new UsageUnavailableError("Cursor usage request timed out."), halfway);
+const single = presentUsage(
+  { ...usage, planUsage: { ...usage.planUsage, autoPercentUsed: null, apiPercentUsed: null, totalPercentUsed: 12.7 } },
+  8,
+  80,
+  95,
+);
+assert(single.pools.length === 1, "a plan without model pools has one meter");
+assert(single.text === "$(pulse) Build ▓░░░░░░░ 13%", "the single meter uses the total percent");
+assert(single.tooltip.includes("Total 13%"), "hover shows the total percent");
+assert(!single.tooltip.includes("Other models"), "hover omits the Other pool when it is absent");
+
+const unavailable = presentFailure(new UsageUnavailableError("Grok Build usage request timed out."), halfway);
 assert(unavailable.text.includes("50%"), "a network error keeps the last percent");
 assert(unavailable.text.endsWith("· usage unavailable"), "a network error adds the short status");
 assert(unavailable.level === "normal", "the kept meter stays at its previous level");
-assert(unavailable.output.includes("Cursor usage request timed out."), "output includes the longer error");
+assert(unavailable.output.includes("Grok Build usage request timed out."), "output includes the longer error");
 assert(unavailable.output.includes("Included $10.00"), "output keeps the last dollar amounts");
 assertNoSecret(unavailable.output, "network error output hides the session");
 

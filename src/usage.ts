@@ -39,7 +39,7 @@ export interface FetchUsageOptions {
 
 export class SessionExpiredError extends Error {
   constructor() {
-    super("Cursor session expired. Sign in again.");
+    super("Grok Build session expired. Sign in again.");
     this.name = "SessionExpiredError";
   }
 }
@@ -52,7 +52,7 @@ export class UsageResponseError extends Error {
 }
 
 export class UsageUnavailableError extends Error {
-  constructor(message = "Cursor usage is unavailable.") {
+  constructor(message = "Grok Build usage is unavailable.") {
     super(message);
     this.name = "UsageUnavailableError";
   }
@@ -60,7 +60,7 @@ export class UsageUnavailableError extends Error {
 
 export class UsageAbortedError extends Error {
   constructor() {
-    super("Cursor usage request was cancelled.");
+    super("Grok Build usage request was cancelled.");
     this.name = "UsageAbortedError";
   }
 }
@@ -90,13 +90,17 @@ export function formatUsageDetails(usage: CurrentPeriodUsage): string {
   if (usage.displayMessage) {
     lines.push(usage.displayMessage);
   }
-  lines.push(`Cursor models ${formatPercentOrDash(usage.planUsage.autoPercentUsed)}`);
-  if (usage.cursorModelsMessage) {
-    lines.push(usage.cursorModelsMessage);
-  }
-  lines.push(`Other models ${formatPercentOrDash(usage.planUsage.apiPercentUsed)}`);
-  if (usage.otherModelsMessage) {
-    lines.push(usage.otherModelsMessage);
+  if (hasModelPools(usage.planUsage)) {
+    lines.push(`Build models ${formatPercent(usage.planUsage.autoPercentUsed ?? 0)}`);
+    if (usage.cursorModelsMessage) {
+      lines.push(usage.cursorModelsMessage);
+    }
+    lines.push(`Other models ${formatPercent(usage.planUsage.apiPercentUsed ?? 0)}`);
+    if (usage.otherModelsMessage) {
+      lines.push(usage.otherModelsMessage);
+    }
+  } else {
+    lines.push(`Total ${formatPercent(usage.planUsage.totalPercentUsed)}`);
   }
   lines.push(`Included ${formatDollars(usage.planUsage.includedSpendCents)}`);
   lines.push(
@@ -110,11 +114,8 @@ export function formatUsageDetails(usage: CurrentPeriodUsage): string {
   return lines.join("\n");
 }
 
-function formatPercentOrDash(percent: number | null): string {
-  if (percent === null) {
-    return "—";
-  }
-  return formatPercent(percent);
+export function hasModelPools(plan: PlanUsage): boolean {
+  return plan.autoPercentUsed !== null && plan.apiPercentUsed !== null;
 }
 
 function formatCycleDate(ms: number | null): string {
@@ -147,16 +148,16 @@ export async function fetchCurrentPeriodUsage(
       throw new UsageAbortedError();
     }
     if (timeout.aborted || isTimeout(error)) {
-      throw new UsageUnavailableError("Cursor usage request timed out.");
+      throw new UsageUnavailableError("Grok Build usage request timed out.");
     }
-    throw new UsageUnavailableError("Cursor usage request failed.");
+    throw new UsageUnavailableError("Grok Build usage request failed.");
   }
 
   if (response.status === 401 || response.status === 403) {
     throw new SessionExpiredError();
   }
   if (!response.ok) {
-    throw new UsageUnavailableError(`Cursor usage request failed (${response.status}).`);
+    throw new UsageUnavailableError(`Grok Build usage request failed (${response.status}).`);
   }
 
   let body: unknown;
@@ -166,7 +167,7 @@ export async function fetchCurrentPeriodUsage(
     if (options.signal?.aborted) {
       throw new UsageAbortedError();
     }
-    throw new UsageResponseError("Cursor usage response was not valid JSON.");
+    throw new UsageResponseError("Grok Build usage response was not valid JSON.");
   }
   return parseCurrentPeriodUsage(body);
 }
@@ -174,12 +175,12 @@ export async function fetchCurrentPeriodUsage(
 export function parseCurrentPeriodUsage(body: unknown): CurrentPeriodUsage {
   const root = asRecord(body);
   if (!root) {
-    throw new UsageResponseError("Cursor usage response has no planUsage.");
+    throw new UsageResponseError("Grok Build usage response has no planUsage.");
   }
 
   const planRecord = asRecord(pick(root, "planUsage", "plan_usage"));
   if (!planRecord) {
-    throw new UsageResponseError("Cursor usage response has no planUsage.");
+    throw new UsageResponseError("Grok Build usage response has no planUsage.");
   }
 
   const spend = pick(root, "spendLimitUsage", "spend_limit_usage");
@@ -187,7 +188,7 @@ export function parseCurrentPeriodUsage(body: unknown): CurrentPeriodUsage {
   if (spend !== undefined) {
     const spendRecord = asRecord(spend);
     if (!spendRecord) {
-      throw new UsageResponseError("Cursor usage response has an invalid spendLimitUsage.");
+      throw new UsageResponseError("Grok Build usage response has an invalid spendLimitUsage.");
     }
     const limitType = pick(spendRecord, "limitType", "limit_type");
     spendLimitUsage = {
@@ -228,7 +229,7 @@ export function parseCurrentPeriodUsage(body: unknown): CurrentPeriodUsage {
 function requireNumber(record: Record<string, unknown>, keys: string[], label: string): number {
   const value = optionalNumber(record, keys);
   if (value === null) {
-    throw new UsageResponseError(`Cursor usage response is missing ${label}.`);
+    throw new UsageResponseError(`Grok Build usage response is missing ${label}.`);
   }
   return value;
 }

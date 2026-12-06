@@ -15,8 +15,8 @@ suite("Extension Development Host", function () {
   test("refresh fills the meter from included spend and keeps the token out of details", async () => {
     const view = await refreshSettled();
     assert.ok(view, "refresh returns the status view");
-    assert.match(view.text, /^\$\(pulse\) Cursor [▓░]+ \d+% · Other [▓░]+ \d+%$/);
-    assert.match(view.tooltip, /Cursor models \d+%/);
+    assert.match(view.text, /^\$\(pulse\) Build [▓░]+ \d+% · Other [▓░]+ \d+%$/);
+    assert.match(view.tooltip, /Build models \d+%/);
     assert.match(view.tooltip, /Other models \d+%/);
     assert.match(view.tooltip, /Included \$/);
     assert.match(view.tooltip, /Remaining \$/);
@@ -26,7 +26,7 @@ suite("Extension Development Host", function () {
     assertNoSecret(view.output);
 
     const shown = highestPercent(view.text);
-    const cursorModels = Number(view.tooltip.match(/Cursor models (\d+)%/)[1]);
+    const cursorModels = Number(view.tooltip.match(/Build models (\d+)%/)[1]);
     const otherModels = Number(view.tooltip.match(/Other models (\d+)%/)[1]);
     assert.strictEqual(shown, Math.max(cursorModels, otherModels), "status color follows the higher model pool");
   });
@@ -66,9 +66,9 @@ suite("Extension Development Host", function () {
     const missing = "/tmp/cursor-usage-missing-state.vscdb";
     await config.update("stateDbPath", missing, vscode.ConfigurationTarget.Workspace);
     const view = await vscode.commands.executeCommand("cursorUsage.refresh");
-    assert.strictEqual(view.text, "Cursor: sign in");
+    assert.strictEqual(view.text, "Grok Build: sign in");
     assert.strictEqual(view.level, "normal");
-    assert.match(view.output, /Cursor: sign in/);
+    assert.match(view.output, /Grok Build: sign in/);
     assert.match(view.output, /cursor-usage-missing-state\.vscdb/);
     assert.doesNotMatch(view.output, /at readAccessToken/);
     assertNoSecret(view.output);

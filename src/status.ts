@@ -1,6 +1,6 @@
-import { AccessTokenNotFoundError, StateDbNotFoundError } from "./auth";
+import { AccessTokenNotFoundError, SessionLockedError, StateDbNotFoundError } from "./auth";
 import { renderBar } from "./bar";
-import { formatPercent, formatUsageDetails, SessionExpiredError, usagePercent, type CurrentPeriodUsage } from "./usage";
+import { formatPercent, formatUsageDetails, hasModelPools, SessionExpiredError, usagePercent, type CurrentPeriodUsage } from "./usage";
 
 const DEFAULT_POLL_SECONDS = 300;
 const MIN_POLL_SECONDS = 60;
@@ -17,21 +17,24 @@ export function pollIntervalMs(seconds: number | undefined): number {
 
 export function describeFailure(error: unknown): UsageFailure {
   if (error instanceof StateDbNotFoundError || error instanceof AccessTokenNotFoundError) {
-    return { label: "Cursor: sign in", keepLastSuccess: false };
+    return { label: "Grok Build: sign in", keepLastSuccess: false };
   }
   if (error instanceof SessionExpiredError) {
-    return { label: "Cursor: session expired", keepLastSuccess: false };
+    return { label: "Grok Build: session expired", keepLastSuccess: false };
   }
-  return { label: "Cursor: usage unavailable", keepLastSuccess: true };
+  if (error instanceof SessionLockedError) {
+    return { label: "Grok Build: session locked", keepLastSuccess: false };
+  }
+  return { label: "Grok Build: usage unavailable", keepLastSuccess: true };
 }
 
 export function failureMessage(error: unknown): string {
   if (!(error instanceof Error)) {
-    return "Could not read Cursor usage.";
+    return "Could not read Grok Build usage.";
   }
   const message = error.message.split("\n")[0]?.trim() ?? "";
   if (!message || /authorization:\s*bearer/i.test(message)) {
-    return "Could not read Cursor usage.";
+    return "Could not read Grok Build usage.";
   }
   return message;
 }
@@ -73,10 +76,12 @@ export function presentUsage(
   criticalPercent: number,
 ): UsageView {
   const details = formatUsageDetails(usage);
-  const pools = [
-    poolMeter("cursor", "$(pulse) Cursor", usage.planUsage.autoPercentUsed, segments, warningPercent, criticalPercent, CURSOR_MODELS_COLOR),
-    poolMeter("other", "Other", usage.planUsage.apiPercentUsed, segments, warningPercent, criticalPercent, OTHER_MODELS_COLOR),
-  ];
+  const pools = hasModelPools(usage.planUsage)
+    ? [
+        poolMeter("cursor", "$(pulse) Build", usage.planUsage.autoPercentUsed, segments, warningPercent, criticalPercent, CURSOR_MODELS_COLOR),
+        poolMeter("other", "Other", usage.planUsage.apiPercentUsed, segments, warningPercent, criticalPercent, OTHER_MODELS_COLOR),
+      ]
+    : [poolMeter("cursor", "$(pulse) Build", usage.planUsage.totalPercentUsed, segments, warningPercent, criticalPercent, CURSOR_MODELS_COLOR)];
   return {
     pools,
     text: pools.map((pool) => pool.text).join(" · "),
@@ -94,9 +99,9 @@ export function presentSpin(
 ): UsageView {
   if (!usage) {
     return {
-      pools: [{ key: "cursor", text: "$(sync~spin) Cursor", level: "normal", color: CURSOR_MODELS_COLOR }],
-      text: "$(sync~spin) Cursor",
-      tooltip: "Refreshing Cursor usage…",
+      pools: [{ key: "cursor", text: "$(sync~spin) Build", level: "normal", color: CURSOR_MODELS_COLOR }],
+      text: "$(sync~spin) Build",
+      tooltip: "Refreshing Grok Build usage…",
       level: "normal",
       output: "",
     };
@@ -141,7 +146,7 @@ export function presentFailure(error: unknown, last: UsageView | undefined): Usa
   const failure = describeFailure(error);
   const message = failureMessage(error);
   if (failure.keepLastSuccess && last) {
-    const suffix = failure.label.replace(/^Cursor:\s*/, "");
+    const suffix = failure.label.replace(/^Grok Build:\s*/, "");
     const pools = last.pools.map((pool, index) =>
       index === last.pools.length - 1 ? { ...pool, text: `${pool.text} · ${suffix}` } : pool,
     );

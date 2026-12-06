@@ -1,10 +1,14 @@
 {
   "name": "cursor-usage-plugin",
-  "displayName": "Cursor Usage",
-  "description": "Status bar indicator for Cursor plan usage in the current billing period.",
+  "displayName": "Grok Build Usage",
+  "description": "Status bar indicator for Grok Build plan usage in the current billing period.",
   "version": "0.1.0",
   "publisher": "lazzar20",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lazzar19/cursor-usage-plugin.git"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -22,15 +26,15 @@
     "commands": [
       {
         "command": "cursorUsage.refresh",
-        "title": "Cursor Usage: Refresh"
+        "title": "Grok Build Usage: Refresh"
       },
       {
         "command": "cursorUsage.showDetails",
-        "title": "Cursor Usage: Show Details"
+        "title": "Grok Build Usage: Show Details"
       }
     ],
     "configuration": {
-      "title": "Cursor Usage",
+      "title": "Grok Build Usage",
       "properties": {
         "cursorUsage.pollIntervalSeconds": {
           "type": "number",
