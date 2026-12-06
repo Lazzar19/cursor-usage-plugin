@@ -1,4 +1,6 @@
 import { createRequire } from "node:module";
+import { spawn } from "child_process";
+import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -7,19 +9,24 @@ import initSqlJs from "sql.js";
 const nodeRequire = createRequire(__filename);
 
 export const ACCESS_TOKEN_KEY = "cursorAuth/accessToken";
+export const SEAL_PREFIX = "cursor-safe-storage:v1:";
+
+const SEAL_VERSION = Buffer.from("v10");
+const NONCE_LENGTH = 12;
+const TAG_LENGTH = 16;
 
 const LOCK_CODES = new Set(["EBUSY", "EPERM", "EACCES", "UNKNOWN"]);
 
 export class StateDbNotFoundError extends Error {
   constructor(dbPath: string) {
-    super(`Cursor state database was not found at ${dbPath}.`);
+    super(`Grok Build state database was not found at ${dbPath}.`);
     this.name = "StateDbNotFoundError";
   }
 }
 
 export class AccessTokenNotFoundError extends Error {
   constructor() {
-    super("Cursor access token was not found. Sign in to Cursor on this machine.");
+    super("Grok Build access token was not found. Sign in to Grok Build on this machine.");
     this.name = "AccessTokenNotFoundError";
   }
 }
@@ -28,6 +35,13 @@ export class AuthReadError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AuthReadError";
+  }
+}
+
+export class SessionLockedError extends Error {
+  constructor() {
+    super("Could not unlock the saved Grok Build session.");
+    this.name = "SessionLockedError";
   }
 }
 
@@ -82,22 +96,122 @@ export async function readAccessToken(dbPath: string): Promise<string> {
       if (!token) {
         throw new AccessTokenNotFoundError();
       }
-      return token;
+      return await openStoredToken(token, dbPath);
     } finally {
       statement.free();
     }
   } catch (error) {
-    if (error instanceof AccessTokenNotFoundError || error instanceof AuthReadError) {
+    if (
+      error instanceof AccessTokenNotFoundError ||
+      error instanceof AuthReadError ||
+      error instanceof SessionLockedError
+    ) {
       throw error;
     }
     const message = error instanceof Error ? error.message : "";
     if (message.includes("no such table")) {
       throw new AccessTokenNotFoundError();
     }
-    throw new AuthReadError("Cursor state database could not be opened.");
+    throw new AuthReadError("Grok Build state database could not be opened.");
   } finally {
     db?.close();
   }
+}
+
+export function localStatePathFor(dbPath: string): string {
+  return path.resolve(path.dirname(dbPath), "..", "..", "Local State");
+}
+
+export function unsealStoredToken(stored: string, key: Uint8Array): string {
+  if (!stored.startsWith(SEAL_PREFIX)) {
+    return stored;
+  }
+  const blob = Buffer.from(stored.slice(SEAL_PREFIX.length), "base64");
+  if (
+    key.length !== 32 ||
+    blob.length < SEAL_VERSION.length + NONCE_LENGTH + TAG_LENGTH ||
+    !blob.subarray(0, SEAL_VERSION.length).equals(SEAL_VERSION)
+  ) {
+    throw new SessionLockedError();
+  }
+  const nonce = blob.subarray(SEAL_VERSION.length, SEAL_VERSION.length + NONCE_LENGTH);
+  const tag = blob.subarray(blob.length - TAG_LENGTH);
+  const data = blob.subarray(SEAL_VERSION.length + NONCE_LENGTH, blob.length - TAG_LENGTH);
+  try {
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonce);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+  } catch {
+    throw new SessionLockedError();
+  }
+}
+
+async function openStoredToken(stored: string, dbPath: string): Promise<string> {
+  if (!stored.startsWith(SEAL_PREFIX)) {
+    return stored;
+  }
+  if (process.platform !== "win32") {
+    throw new SessionLockedError();
+  }
+  const key = await loadOsCryptKey(localStatePathFor(dbPath));
+  return unsealStoredToken(stored, key);
+}
+
+async function loadOsCryptKey(localStatePath: string): Promise<Buffer> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await fs.promises.readFile(localStatePath, "utf8"));
+  } catch {
+    throw new SessionLockedError();
+  }
+  const encrypted = encryptedKey(parsed);
+  if (!encrypted) {
+    throw new SessionLockedError();
+  }
+  const decoded = Buffer.from(encrypted, "base64");
+  if (!decoded.subarray(0, 5).equals(Buffer.from("DPAPI"))) {
+    throw new SessionLockedError();
+  }
+  const key = await dpapiUnprotect(decoded.subarray(5));
+  if (key.length !== 32) {
+    throw new SessionLockedError();
+  }
+  return key;
+}
+
+function encryptedKey(value: unknown): string | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const osCrypt = (value as { os_crypt?: { encrypted_key?: unknown } }).os_crypt;
+  return typeof osCrypt?.encrypted_key === "string" ? osCrypt.encrypted_key : undefined;
+}
+
+function dpapiUnprotect(data: Buffer): Promise<Buffer> {
+  const command = [
+    "$ErrorActionPreference = 'Stop'",
+    "Add-Type -AssemblyName System.Security",
+    "$encoded = [Console]::In.ReadToEnd().Trim()",
+    "$bytes = [Convert]::FromBase64String($encoded)",
+    "$clear = [System.Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
+    "[Console]::Out.Write([Convert]::ToBase64String($clear))",
+  ].join("; ");
+  const powershell = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  return new Promise((resolve, reject) => {
+    const child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-Command", command], { windowsHide: true });
+    const stdout: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.resume();
+    child.on("error", () => reject(new SessionLockedError()));
+    child.on("close", (code) => {
+      if (code !== 0) {
+        reject(new SessionLockedError());
+        return;
+      }
+      resolve(Buffer.from(Buffer.concat(stdout).toString("utf8").trim(), "base64"));
+    });
+    child.stdin.end(data.toString("base64"));
+  });
 }
 
 async function readDatabaseBytes(dbPath: string): Promise<Uint8Array> {
@@ -110,7 +224,7 @@ async function readDatabaseBytes(dbPath: string): Promise<Uint8Array> {
     if (isLockError(error)) {
       return readLockedCopy(dbPath);
     }
-    throw new AuthReadError("Could not read the Cursor state database.");
+    throw new AuthReadError("Could not read the Grok Build state database.");
   }
 }
 
@@ -124,7 +238,7 @@ async function readLockedCopy(dbPath: string): Promise<Uint8Array> {
     if (isEnoent(error)) {
       throw new StateDbNotFoundError(dbPath);
     }
-    throw new AuthReadError("Could not read the Cursor state database because the file is locked.");
+    throw new AuthReadError("Could not read the Grok Build state database because the file is locked.");
   } finally {
     await fs.promises.rm(directory, { recursive: true, force: true });
   }
